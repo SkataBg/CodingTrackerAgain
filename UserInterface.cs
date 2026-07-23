@@ -1,6 +1,7 @@
-﻿using Spectre.Console;
-using CodingTracker2.Model;
+﻿using CodingTracker2.Model;
+using Spectre.Console;
 using System.Diagnostics;
+using static CodingTracker2.Enums;
 
 namespace CodingTracker2;
 
@@ -10,74 +11,60 @@ internal class UserInterface
     {
         CRUD_Controller.CreateTable();
         Console.Clear();
-        var userChoice = AnsiConsole.Prompt(new SelectionPrompt<string>()
-            .Title("Welcome to CodingTracker. \n[yellow]What would you like to do?[/]")
-            .AddChoices("Add Session", "Show Session List", "Delete a Session", "Update a Session", "Leave"));
-
-        switch (userChoice)
+        Enum choice = PromptCreator<MainMenuOptions>("Welcome to CodingTracker. \n[yellow]What would you like to do?[/]");
+        switch (choice)
         {
-            case "Add Session":
+            case MainMenuOptions.AddSession:
                 CRUD_Controller.Insert();
                 break;
 
-            case "Show Session List":
+            case MainMenuOptions.ShowSessionList:
                 CRUD_Controller.ShowSessionList();
                 break;
 
-            case "Delete a Session":
+            case MainMenuOptions.DeleteASession:
                 CRUD_Controller.Delete();
                 break;
-            case "Update a Session":
+            case MainMenuOptions.UpdateASession:
                 CRUD_Controller.Update();
                 break;
 
-            case "Leave":
+            case MainMenuOptions.Leave:
                 Environment.Exit(1);
                 break;
-
-            default:
-                return;
         }
     }
 
-    internal static string StopwatchOrManualInsert()
+    internal static Enum? StopwatchOrManualInsert()
     {
-        string choice = AnsiConsole.Prompt(new SelectionPrompt<string>()
-    .Title("How would you like to enter the session's date and time?")
-    .AddChoices("Manually", "Stopwatch", "Go Back To Menu"));
+        Enum choice = PromptCreator<InsertChoice>("How would you like to enter the session's date and time?");
 
-        return choice == "Go Back To Menu" ? null : choice;
+        return choice is InsertChoice.GoBack ? null : choice;
     }
 
 
-    internal static string ManualInsertMenu(string startingOrEndingTime)
+    internal static string? ManualInsertMenu(string startingOrEndingTime)
     {
         bool formatIsFollowed = false;
         string timeInput;
         do
         {
-            string choice = AnsiConsole.Prompt(new SelectionPrompt<string>()
-        .Title($"\nPlease Select an option for the session's {startingOrEndingTime}")
-        .AddChoices("Set Date and Time Manually", "Set Time Manually", "Set Current Date and Time", "Go Back To Menu"));
+            Enum choice = PromptCreator<ManualInsertChoice>($"\nPlease Select an option for the session's {startingOrEndingTime}");
 
             switch (choice)
             {
-                case "Set Date and Time Manually":
-                    AnsiConsole.MarkupLine("\nEntering date and time manually... Press 0 to quit.");
-                    AnsiConsole.MarkupLine("[yellow]Please follow this format: yyyy-MM-dd HH:mm:ss[/]");
-                    timeInput = Console.ReadLine();
-
+                case ManualInsertChoice.SetDateAndTime:
+                    timeInput = AnsiConsole.Ask<string>("\nEntering date and time manually... Press 0 to quit."+
+                        "\n[yellow]Please follow this format: yyyy-MM-dd HH:mm:ss[/]");
                     if (timeInput == "0")
                     {
                         return null;
                     }
                     break;
 
-                case "Set Time Manually":
-                    AnsiConsole.MarkupLine("\nEntering time manually... Press 0 to quit.");
-                    AnsiConsole.MarkupLine("[yellow]Please follow this format: HH:mm:ss[/]");
-                    timeInput = Console.ReadLine();
-
+                case ManualInsertChoice.SetTime:
+                    timeInput = AnsiConsole.Ask<string>("\nEntering time manually... Press 0 to quit."+
+                        "\n[yellow]Please follow this format: HH:mm:ss[/]");
                     if (timeInput == "0")
                     {
                         return null;
@@ -85,7 +72,7 @@ internal class UserInterface
                     timeInput = DateTime.Now.ToString("yyyy-MM-dd ") + timeInput;
                     break;
 
-                case "Set Current Date and Time":
+                case ManualInsertChoice.SetCurrentDate:
                     AnsiConsole.MarkupLine("\nEntering current date and time...");
                     timeInput = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
                     break;
@@ -108,14 +95,14 @@ internal class UserInterface
 
         Stopwatch stopWatch = new Stopwatch();
         stopWatch.Start();
-        string startTime = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+
 
         while (stopWatch.IsRunning)
         {
             Console.Clear();
             AnsiConsole.MarkupLine("[yellow]Session is currently being timed.[/]");
             AnsiConsole.MarkupLine($"The session has gone on for {stopWatch.Elapsed.ToString(@"hh\:mm\:ss")}.");
-            AnsiConsole.MarkupLine("[dim]Press any key to stop the timer...[/]");
+            AnsiConsole.MarkupLine("[dim]Press any key to end the session and save it to the database...[/]");
 
             if (Console.KeyAvailable)
             {
@@ -130,10 +117,10 @@ internal class UserInterface
         return session;
     }
 
-    internal static CodingSession SessionSelectionPrompt()
+    internal static CodingSession? SessionSelectionPrompt()
     {
-        List<CodingSession> sessionList = CRUD_Controller.GetSessionList();
-        Dictionary<string, CodingSession> promptOptions = new Dictionary<string, CodingSession>();
+        List<CodingSession> sessionList = TableVisualisationEngine.GetSessionList();
+        Dictionary<string, CodingSession?> promptOptions = new Dictionary<string, CodingSession?>();
         foreach (var session in sessionList)
         {
             promptOptions[$"#{session.Id}. {session.StartTime:dd MMM yyyy HH:mm:ss} (Duration: {session.Duration})"] = session;
@@ -144,10 +131,22 @@ internal class UserInterface
             .Title("Select a session to delete.")
             .AddChoices(promptOptions.Keys));
 
-        CodingSession selectedSession = promptOptions[userChoice];
+        CodingSession? selectedSession = promptOptions[userChoice];
 
         return selectedSession;
     }
 
+    internal static T PromptCreator<T>(string message) where T : struct,Enum
+    {
+        var choices = Enum.GetValues<T>()
+        .Select(e => e.GetDisplayName())
+        .ToList();
 
+        var menuChoice = AnsiConsole.Prompt(new SelectionPrompt<string>()
+            .Title(message)
+            .AddChoices(choices));
+
+        return Enum.GetValues<T>()
+            .First(e => e.GetDisplayName() == menuChoice);
+    } 
 }
